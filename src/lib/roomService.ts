@@ -3,7 +3,7 @@ import { drawRandomQuestionIds, evaluateAnswers, MODE_CONFIGS } from '../data/qu
 import type { GameMode, PlayerRole, PlayerState, RoomDoc } from '../types/quiz'
 import { db, ensureAuthUid, isFirebaseConfigured } from './firebase'
 import { registerOrUpdatePlayer } from './profileService'
-import { normalizeEmail } from './storage'
+import { isValidEmail, normalizeEmail } from './storage'
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const LOCAL_ROOMS_PREFIX = 'duello_am_local_room_'
@@ -89,6 +89,9 @@ export async function createRoom(
   nickname: string,
   email: string,
 ): Promise<{ roomId: string; uid: string }> {
+  if (!isValidEmail(email)) {
+    throw new Error('Inserisci un indirizzo email valido prima di creare la sfida.')
+  }
   const uid = await ensureAuthUid()
   const cleanEmail = normalizeEmail(email)
   const cleanNickname = nickname.trim().slice(0, 24)
@@ -128,6 +131,9 @@ export async function joinRoom(
   nickname: string,
   email: string,
 ): Promise<{ uid: string; role: PlayerRole }> {
+  if (!isValidEmail(email)) {
+    throw new Error('Inserisci un indirizzo email valido prima di entrare nella sfida.')
+  }
   const uid = await ensureAuthUid()
   const cleanRoomId = roomId.trim().toUpperCase()
   const cleanEmail = normalizeEmail(email)
@@ -135,9 +141,6 @@ export async function joinRoom(
 
   if (!cleanNickname) {
     throw new Error('Inserisci un nickname valido.')
-  }
-  if (!cleanEmail) {
-    throw new Error('Inserisci un indirizzo email valido.')
   }
 
   if (isFirebaseConfigured && db) {
@@ -190,6 +193,48 @@ export async function joinRoom(
   writeLocalRoom(updated)
   void registerOrUpdatePlayer(cleanEmail, cleanNickname).catch(() => {})
   return { uid, role: 'guest' }
+}
+
+export async function updatePlayerEmail(
+  roomId: string,
+  role: PlayerRole,
+  email: string,
+): Promise<void> {
+  if (!isValidEmail(email)) {
+    throw new Error('Inserisci un indirizzo email valido per continuare.')
+  }
+  const cleanRoomId = roomId.trim().toUpperCase()
+  const cleanEmail = normalizeEmail(email)
+
+  if (isFirebaseConfigured && db) {
+    const roomRef = doc(db, 'rooms', cleanRoomId)
+    let nickname = ''
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef)
+      if (!snap.exists()) return
+      const room = snap.data() as RoomDoc
+      const player = role === 'host' ? room.host : room.guest
+      if (!player) return
+      nickname = player.nickname
+      tx.update(roomRef, {
+        [role]: { ...player, email: cleanEmail },
+      })
+    })
+    if (nickname) {
+      void registerOrUpdatePlayer(cleanEmail, nickname).catch(() => {})
+    }
+    return
+  }
+
+  const room = readLocalRoom(cleanRoomId)
+  if (!room) return
+  const player = role === 'host' ? room.host : room.guest
+  if (!player) return
+  writeLocalRoom({
+    ...room,
+    [role]: { ...player, email: cleanEmail },
+  })
+  void registerOrUpdatePlayer(cleanEmail, player.nickname).catch(() => {})
 }
 
 export function subscribeRoom(

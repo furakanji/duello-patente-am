@@ -82,16 +82,21 @@ export function HomePage() {
     }
   }
 
+  const emailValid = isValidEmail(email)
+
   const handleJoinByCode = (e: FormEvent) => {
     e.preventDefault()
+    if (!emailValid) {
+      setError('Inserisci prima la tua email per entrare in una sfida.')
+      document.getElementById('host-email')?.focus()
+      return
+    }
     const clean = joinCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '')
     if (clean.length < 4) {
       setError('Inserisci il codice stanza ricevuto dal tuo amico.')
       return
     }
-    if (isValidEmail(email)) {
-      saveEmail(email)
-    }
+    saveEmail(email)
     if (nickname.trim().length >= 2) {
       saveNickname(nickname.trim())
     }
@@ -164,14 +169,21 @@ export function HomePage() {
         {/* Form Profilo & Creazione Stanza 1v1 */}
         <form
           onSubmit={handleCreateRoom}
+          noValidate
           className="flex flex-col gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-display text-sm font-extrabold text-slate-900">
               Crea Sfida 1v1
             </h2>
-            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-              Accesso rapido via mail
+            <span
+              className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                emailValid
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {emailValid ? 'Email pronta ✓' : 'Email obbligatoria'}
             </span>
           </div>
 
@@ -182,7 +194,7 @@ export function HomePage() {
               className="mb-1.5 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-600 uppercase"
             >
               <Mail className="h-3.5 w-3.5 text-slate-400" />
-              La tua Email
+              La tua Email *
             </label>
             <input
               id="host-email"
@@ -196,10 +208,14 @@ export function HomePage() {
                 setEmail(e.target.value)
                 if (error) setError(null)
               }}
-              className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-slate-50/70 px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition focus:border-[#0D47A1] focus:bg-white focus:ring-3 focus:ring-blue-600/15 focus:outline-none"
+              className={`min-h-[50px] w-full rounded-xl border px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 transition focus:bg-white focus:ring-3 focus:outline-none ${
+                emailValid
+                  ? 'border-emerald-300 bg-emerald-50/30 focus:border-emerald-500 focus:ring-emerald-500/15'
+                  : 'border-slate-300 bg-slate-50/70 focus:border-[#0D47A1] focus:ring-blue-600/15'
+              }`}
             />
             <p className="mt-1 text-[11px] font-medium text-slate-500">
-              Nessuna conferma richiesta: serve solo per salvare il tuo storico risultati.
+              Obbligatoria per giocare (nessuna verifica richiesta): salva storico e statistiche.
             </p>
           </div>
 
@@ -304,8 +320,8 @@ export function HomePage() {
           <button
             id="create-challenge-btn"
             type="submit"
-            disabled={isCreating}
-            className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D47A1] px-5 text-base font-bold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#0A3880] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
+            disabled={isCreating || !emailValid}
+            className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D47A1] px-5 text-base font-bold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#0A3880] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isCreating ? (
               <>

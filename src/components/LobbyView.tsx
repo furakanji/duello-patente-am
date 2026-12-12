@@ -214,14 +214,25 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
             </span>
           </div>
 
-          <form onSubmit={handleJoinSubmit} className="mt-5 flex flex-col gap-4">
+          <form onSubmit={handleJoinSubmit} noValidate className="mt-5 flex flex-col gap-4">
             <div>
               <label
                 htmlFor="guest-email"
-                className="mb-1.5 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-600 uppercase"
+                className="mb-1.5 flex items-center justify-between gap-1.5 text-xs font-bold tracking-wider text-slate-600 uppercase"
               >
-                <Mail className="h-3.5 w-3.5 text-slate-400" />
-                La tua Email
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="h-3.5 w-3.5 text-slate-400" />
+                  La tua Email *
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold normal-case ${
+                    isValidEmail(guestEmail)
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {isValidEmail(guestEmail) ? 'Valida ✓' : 'Obbligatoria'}
+                </span>
               </label>
               <input
                 id="guest-email"
@@ -236,10 +247,14 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
                   setGuestEmail(e.target.value)
                   if (error) setError(null)
                 }}
-                className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-[#0D47A1] focus:bg-white focus:ring-3 focus:ring-blue-600/15 focus:outline-none"
+                className={`min-h-[50px] w-full rounded-xl border px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:bg-white focus:ring-3 focus:outline-none ${
+                  isValidEmail(guestEmail)
+                    ? 'border-emerald-300 bg-emerald-50/30 focus:border-emerald-500 focus:ring-emerald-500/15'
+                    : 'border-slate-300 bg-slate-50 focus:border-[#0D47A1] focus:ring-blue-600/15'
+                }`}
               />
               <p className="mt-1 text-[11px] font-medium text-slate-500">
-                Nessuna verifica richiesta: salva automaticamente il tuo storico.
+                Obbligatoria per giocare (nessuna verifica richiesta): salva il tuo storico.
               </p>
             </div>
 
@@ -278,8 +293,8 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
             <button
               id="join-room-btn"
               type="submit"
-              disabled={joining}
-              className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-base font-bold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-70"
+              disabled={joining || !isValidEmail(guestEmail)}
+              className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 text-base font-bold text-white shadow-md shadow-emerald-900/15 transition hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {joining ? (
                 <>

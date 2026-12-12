@@ -174,6 +174,7 @@ export function loadSoloDraft(): SoloSessionDraft | null {
     if (
       !parsed.sessionId ||
       !parsed.email ||
+      !isValidEmail(parsed.email) ||
       !Array.isArray(parsed.questionIds) ||
       parsed.questionIds.length === 0 ||
       !Array.isArray(parsed.answers) ||

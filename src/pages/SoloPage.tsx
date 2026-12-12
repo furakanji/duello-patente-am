@@ -358,15 +358,27 @@ export function SoloPage() {
           {/* Form Email + Nickname obbligatorio */}
           <form
             onSubmit={handleStartFormSubmit}
+            noValidate
             className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
           >
             <div>
               <label
                 htmlFor="solo-email"
-                className="mb-1.5 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-600 uppercase"
+                className="mb-1.5 flex items-center justify-between gap-1.5 text-xs font-bold tracking-wider text-slate-600 uppercase"
               >
-                <Mail className="h-3.5 w-3.5 text-slate-400" />
-                La tua Email (obbligatoria)
+                <span className="inline-flex items-center gap-1.5">
+                  <Mail className="h-3.5 w-3.5 text-slate-400" />
+                  La tua Email *
+                </span>
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[10px] font-bold normal-case ${
+                    isValidEmail(email)
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {isValidEmail(email) ? 'Valida ✓' : 'Obbligatoria'}
+                </span>
               </label>
               <input
                 id="solo-email"
@@ -380,10 +392,15 @@ export function SoloPage() {
                   setEmail(e.target.value)
                   if (formError) setFormError(null)
                 }}
-                className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-[#0D47A1] focus:bg-white focus:ring-3 focus:ring-blue-600/15 focus:outline-none"
+                className={`min-h-[50px] w-full rounded-xl border px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:bg-white focus:ring-3 focus:outline-none ${
+                  isValidEmail(email)
+                    ? 'border-emerald-300 bg-emerald-50/30 focus:border-emerald-500 focus:ring-emerald-500/15'
+                    : 'border-slate-300 bg-slate-50 focus:border-[#0D47A1] focus:ring-blue-600/15'
+                }`}
               />
               <p className="mt-1 text-[11px] font-medium text-slate-500">
-                Nessuna verifica richiesta: i tuoi risultati saranno registrati nello storico.
+                Obbligatoria per iniziare (nessuna verifica richiesta): salva storico e percentuale
+                domande.
               </p>
             </div>
 
@@ -422,8 +439,8 @@ export function SoloPage() {
             <button
               id="start-solo-btn"
               type="submit"
-              disabled={starting}
-              className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D47A1] px-5 text-base font-extrabold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#0A3880] active:scale-[0.98] disabled:opacity-70"
+              disabled={starting || !isValidEmail(email)}
+              className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-xl bg-[#0D47A1] px-5 text-base font-extrabold text-white shadow-md shadow-blue-900/20 transition hover:bg-[#0A3880] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {starting ? (
                 <Loader2 className="h-5 w-5 animate-spin" />
