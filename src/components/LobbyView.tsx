@@ -5,15 +5,25 @@ import {
   Clock,
   Copy,
   Loader2,
+  Mail,
   Play,
   Share2,
   Swords,
+  User,
   UserCheck,
   Users,
 } from 'lucide-react'
 import { MODE_CONFIGS } from '../data/quizPool'
 import { activatePlaying, joinRoom, startMatchCountdown } from '../lib/roomService'
-import { getSavedNickname, saveNickname } from '../lib/storage'
+import {
+  deriveDefaultNickname,
+  getSavedEmail,
+  getSavedNickname,
+  isValidEmail,
+  normalizeEmail,
+  saveEmail,
+  saveNickname,
+} from '../lib/storage'
 import type { PlayerRole, RoomDoc } from '../types/quiz'
 
 interface LobbyViewProps {
@@ -24,6 +34,7 @@ interface LobbyViewProps {
 
 export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
   const navigate = useNavigate()
+  const [guestEmail, setGuestEmail] = useState(() => getSavedEmail())
   const [guestNickname, setGuestNickname] = useState(() => getSavedNickname())
   const [joining, setJoining] = useState(false)
   const [starting, setStarting] = useState(false)
@@ -59,16 +70,22 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
 
   const handleJoinSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    const trimmed = guestNickname.trim()
-    if (trimmed.length < 2) {
+    if (!isValidEmail(guestEmail)) {
+      setError('Inserisci un indirizzo email valido per salvare i tuoi risultati.')
+      return
+    }
+    const cleanEmail = normalizeEmail(guestEmail)
+    const cleanNick = guestNickname.trim() || deriveDefaultNickname(cleanEmail)
+    if (cleanNick.length < 2) {
       setError('Inserisci un nickname di almeno 2 caratteri.')
       return
     }
     setError(null)
     setJoining(true)
     try {
-      saveNickname(trimmed)
-      const res = await joinRoom(room.id, trimmed)
+      saveEmail(cleanEmail)
+      saveNickname(cleanNick)
+      const res = await joinRoom(room.id, cleanNick, cleanEmail)
       onJoined(res.role)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Errore durante l’ingresso nella stanza.')
@@ -82,7 +99,6 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2400)
     } catch {
-      // Fallback selezione manuale
       window.prompt('Copia questo link di invito:', shareUrl)
     }
   }
@@ -98,11 +114,9 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
         })
         return
       } catch {
-        // L'utente ha annullato la condivisione nativa
         return
       }
     }
-    // Fallback diretto WhatsApp web/app su browser senza Web Share API
     const waUrl = `https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`
     window.open(waUrl, '_blank', 'noopener,noreferrer')
   }
@@ -164,7 +178,7 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
     )
   }
 
-  // Caso 2: Invitato apre il link e inserisce il proprio nickname
+  // Caso 2: Invitato apre il link e inserisce Email + Nickname
   if (role === null) {
     return (
       <main className="flex flex-1 flex-col justify-center px-4 py-8">
@@ -194,22 +208,53 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
               {modeCfg.timeLimitSeconds / 60} min
             </span>
             <span>·</span>
-            <span>Max {modeCfg.maxErrorsAllowed} {modeCfg.maxErrorsAllowed === 1 ? 'errore' : 'errori'}</span>
+            <span>
+              Max {modeCfg.maxErrorsAllowed}{' '}
+              {modeCfg.maxErrorsAllowed === 1 ? 'errore' : 'errori'}
+            </span>
           </div>
 
           <form onSubmit={handleJoinSubmit} className="mt-5 flex flex-col gap-4">
             <div>
               <label
-                htmlFor="guest-nickname"
-                className="mb-1.5 block text-xs font-bold tracking-wider text-slate-600 uppercase"
+                htmlFor="guest-email"
+                className="mb-1.5 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-600 uppercase"
               >
-                Inserisci il tuo Nickname
+                <Mail className="h-3.5 w-3.5 text-slate-400" />
+                La tua Email
+              </label>
+              <input
+                id="guest-email"
+                type="email"
+                required
+                autoFocus
+                autoComplete="email"
+                inputMode="email"
+                placeholder="nome@esempio.it"
+                value={guestEmail}
+                onChange={(e) => {
+                  setGuestEmail(e.target.value)
+                  if (error) setError(null)
+                }}
+                className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-[#0D47A1] focus:bg-white focus:ring-3 focus:ring-blue-600/15 focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] font-medium text-slate-500">
+                Nessuna verifica richiesta: salva automaticamente il tuo storico.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="guest-nickname"
+                className="mb-1.5 flex items-center gap-1.5 text-xs font-bold tracking-wider text-slate-600 uppercase"
+              >
+                <User className="h-3.5 w-3.5 text-slate-400" />
+                Il tuo Nickname
               </label>
               <input
                 id="guest-nickname"
                 type="text"
                 maxLength={24}
-                autoFocus
                 autoComplete="nickname"
                 placeholder="Es. Luca, Sara..."
                 value={guestNickname}
@@ -217,7 +262,7 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
                   setGuestNickname(e.target.value)
                   if (error) setError(null)
                 }}
-                className="min-h-[52px] w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-[#0D47A1] focus:bg-white focus:ring-3 focus:ring-blue-600/15 focus:outline-none"
+                className="min-h-[50px] w-full rounded-xl border border-slate-300 bg-slate-50 px-4 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-[#0D47A1] focus:bg-white focus:ring-3 focus:ring-blue-600/15 focus:outline-none"
               />
             </div>
 
@@ -315,7 +360,9 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
 
         {/* Riepilogo regole */}
         <div className="mt-4 flex items-center justify-between rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs font-medium text-slate-600">
-          <span>Tempo: <strong className="text-slate-800">{modeCfg.timeLimitSeconds / 60} min</strong></span>
+          <span>
+            Tempo: <strong className="text-slate-800">{modeCfg.timeLimitSeconds / 60} min</strong>
+          </span>
           <span>
             Idoneo con max <strong className="text-slate-800">{modeCfg.maxErrorsAllowed}</strong>{' '}
             {modeCfg.maxErrorsAllowed === 1 ? 'errore' : 'errori'}
@@ -323,7 +370,7 @@ export function LobbyView({ room, role, onJoined }: LobbyViewProps) {
         </div>
       </section>
 
-      {/* Invito Condivisione (visibile finché manca l'avversario) */}
+      {/* Invito Condivisione */}
       {!room.guest && (
         <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="text-sm font-bold text-slate-900">Invita il tuo avversario</h2>

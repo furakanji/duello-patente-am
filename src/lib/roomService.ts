@@ -2,6 +2,8 @@ import { doc, onSnapshot, runTransaction, setDoc } from 'firebase/firestore'
 import { drawRandomQuestionIds, evaluateAnswers, MODE_CONFIGS } from '../data/quizPool'
 import type { GameMode, PlayerRole, PlayerState, RoomDoc } from '../types/quiz'
 import { db, ensureAuthUid, isFirebaseConfigured } from './firebase'
+import { registerOrUpdatePlayer } from './profileService'
+import { normalizeEmail } from './storage'
 
 const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const LOCAL_ROOMS_PREFIX = 'duello_am_local_room_'
@@ -18,9 +20,15 @@ function generateRoomId(length = 6): string {
   return code
 }
 
-function createInitialPlayer(uid: string, nickname: string, questionCount: number): PlayerState {
+function createInitialPlayer(
+  uid: string,
+  email: string,
+  nickname: string,
+  questionCount: number,
+): PlayerState {
   return {
     uid,
+    email: normalizeEmail(email),
     nickname: nickname.trim().slice(0, 24),
     joinedAt: Date.now(),
     finished: false,
@@ -79,8 +87,11 @@ function writeLocalRoom(room: RoomDoc): void {
 export async function createRoom(
   mode: GameMode,
   nickname: string,
+  email: string,
 ): Promise<{ roomId: string; uid: string }> {
   const uid = await ensureAuthUid()
+  const cleanEmail = normalizeEmail(email)
+  const cleanNickname = nickname.trim().slice(0, 24)
   const config = MODE_CONFIGS[mode]
   const roomId = generateRoomId()
   const questionIds = drawRandomQuestionIds(config.questionCount)
@@ -96,7 +107,7 @@ export async function createRoom(
     countdownEndsAt: null,
     startedAt: null,
     roundNumber: 1,
-    host: createInitialPlayer(uid, nickname, config.questionCount),
+    host: createInitialPlayer(uid, cleanEmail, cleanNickname, config.questionCount),
     guest: null,
   }
 
@@ -106,19 +117,27 @@ export async function createRoom(
     writeLocalRoom(newRoom)
   }
 
+  // Registra/aggiorna profilo giocatore in background senza bloccare l'accesso
+  void registerOrUpdatePlayer(cleanEmail, cleanNickname).catch(() => {})
+
   return { roomId, uid }
 }
 
 export async function joinRoom(
   roomId: string,
   nickname: string,
+  email: string,
 ): Promise<{ uid: string; role: PlayerRole }> {
   const uid = await ensureAuthUid()
   const cleanRoomId = roomId.trim().toUpperCase()
+  const cleanEmail = normalizeEmail(email)
   const cleanNickname = nickname.trim().slice(0, 24)
 
   if (!cleanNickname) {
     throw new Error('Inserisci un nickname valido.')
+  }
+  if (!cleanEmail) {
+    throw new Error('Inserisci un indirizzo email valido.')
   }
 
   if (isFirebaseConfigured && db) {
@@ -138,13 +157,14 @@ export async function joinRoom(
         }
         throw new Error('Questa stanza è già al completo (2/2 giocatori).')
       }
-      const guest = createInitialPlayer(uid, cleanNickname, room.questionIds.length)
+      const guest = createInitialPlayer(uid, cleanEmail, cleanNickname, room.questionIds.length)
       tx.update(roomRef, {
         guest,
         status: 'ready',
       })
       return 'guest' as PlayerRole
     })
+    void registerOrUpdatePlayer(cleanEmail, cleanNickname).catch(() => {})
     return { uid, role }
   }
 
@@ -164,10 +184,11 @@ export async function joinRoom(
   }
   const updated: RoomDoc = {
     ...room,
-    guest: createInitialPlayer(uid, cleanNickname, room.questionIds.length),
+    guest: createInitialPlayer(uid, cleanEmail, cleanNickname, room.questionIds.length),
     status: 'ready',
   }
   writeLocalRoom(updated)
+  void registerOrUpdatePlayer(cleanEmail, cleanNickname).catch(() => {})
   return { uid, role: 'guest' }
 }
 

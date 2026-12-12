@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   CheckCircle2,
@@ -6,6 +6,7 @@ import {
   ChevronUp,
   Clock,
   Handshake,
+  History,
   Home,
   Loader2,
   RotateCcw,
@@ -16,13 +17,16 @@ import {
   ZoomIn,
 } from 'lucide-react'
 import {
+  ALL_QUESTIONS,
   buildErrorReview,
   computeDuelVerdict,
   formatSeconds,
   MODE_CONFIGS,
 } from '../data/quizPool'
+import { recordTestAttempt } from '../lib/profileService'
 import { startRematch } from '../lib/roomService'
-import type { PlayerRole, PlayerState, RoomDoc } from '../types/quiz'
+import { emailToDocId, getSavedEmail } from '../lib/storage'
+import type { PlayerProfile, PlayerRole, PlayerState, RoomDoc } from '../types/quiz'
 import { ImageLightbox } from './ImageLightbox'
 
 interface ResultsViewProps {
@@ -36,6 +40,7 @@ export function ResultsView({ room, role }: ResultsViewProps) {
   const [rematchError, setRematchError] = useState<string | null>(null)
   const [errorsExpanded, setErrorsExpanded] = useState(true)
   const [zoomImage, setZoomImage] = useState<{ src: string; caption: string } | null>(null)
+  const [updatedProfile, setUpdatedProfile] = useState<PlayerProfile | null>(null)
 
   const guest = room.guest
   const modeCfg = MODE_CONFIGS[room.mode]
@@ -55,6 +60,64 @@ export function ResultsView({ room, role }: ResultsViewProps) {
   )
 
   const myOutcome = verdict ? (role === 'host' ? verdict.hostOutcome : verdict.guestOutcome) : 'draw'
+
+  // Salvataggio automatico e idempotente del risultato nello storico del giocatore corrente
+  useEffect(() => {
+    if (room.status !== 'completed') return
+    const playerEmail = me.email || getSavedEmail()
+    if (!playerEmail) return
+
+    let active = true
+    const attemptId = `duel_${room.id}_r${room.roundNumber}_${emailToDocId(playerEmail)}`
+
+    void recordTestAttempt({
+      attemptId,
+      email: playerEmail,
+      nickname: me.nickname,
+      type: 'duel',
+      mode: room.mode,
+      roomId: room.id,
+      roundNumber: room.roundNumber,
+      opponentNickname: opponent?.nickname ?? null,
+      opponentEmail: opponent?.email ?? null,
+      duelOutcome: myOutcome,
+      totalQuestions,
+      correctCount: me.correctCount ?? 0,
+      errorCount: me.errorCount ?? totalQuestions,
+      maxErrorsAllowed: room.maxErrorsAllowed,
+      passed: Boolean(me.passed),
+      elapsedSeconds: me.elapsedSeconds ?? room.timeLimitSeconds,
+      questionIds: room.questionIds,
+      completedAt: me.finishedAt ?? Date.now(),
+    })
+      .then((prof) => {
+        if (active && prof) setUpdatedProfile(prof)
+      })
+      .catch(() => {})
+
+    return () => {
+      active = false
+    }
+  }, [
+    room.id,
+    room.mode,
+    room.roundNumber,
+    room.status,
+    room.maxErrorsAllowed,
+    room.timeLimitSeconds,
+    room.questionIds,
+    me.email,
+    me.nickname,
+    me.correctCount,
+    me.errorCount,
+    me.passed,
+    me.elapsedSeconds,
+    me.finishedAt,
+    opponent?.nickname,
+    opponent?.email,
+    myOutcome,
+    totalQuestions,
+  ])
 
   const handleRematch = async () => {
     setRematchLoading(true)
@@ -100,6 +163,9 @@ export function ResultsView({ room, role }: ResultsViewProps) {
           ? 'A parità di punteggio, hai consegnato più velocemente!'
           : 'A parità di punteggio, il tuo avversario è stato più veloce.'
         : 'Stesso numero di errori e stesso tempo al secondo!'
+
+  const seenCount = updatedProfile?.seenQuestionIds.length ?? 0
+  const seenPct = Math.round((seenCount / ALL_QUESTIONS.length) * 1000) / 10
 
   const renderPlayerCard = (player: PlayerState, isMe: boolean, isWinner: boolean) => {
     const correct = player.correctCount ?? 0
@@ -214,10 +280,22 @@ export function ResultsView({ room, role }: ResultsViewProps) {
       <p className="mt-2 text-center text-[11px] font-medium text-slate-500">
         Soglia ministeriale {modeCfg.label}: idoneo con massimo{' '}
         <strong>{room.maxErrorsAllowed}</strong>{' '}
-        {room.maxErrorsAllowed === 1 ? 'errore' : 'errori'} ({totalQuestions - room.maxErrorsAllowed}/{totalQuestions})
+        {room.maxErrorsAllowed === 1 ? 'errore' : 'errori'} (
+        {totalQuestions - room.maxErrorsAllowed}/{totalQuestions})
       </p>
 
-      {/* AZIONI RIVINCITA / HOME */}
+      {updatedProfile && (
+        <div className="mt-3 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-semibold text-emerald-900">
+          <span>
+            Salvato · <strong>{updatedProfile.passedTests}/{updatedProfile.totalTests}</strong> idonei
+          </span>
+          <span className="font-mono text-[11px] font-bold text-emerald-700">
+            {seenPct}% domande viste
+          </span>
+        </div>
+      )}
+
+      {/* AZIONI RIVINCITA / STORICO / HOME */}
       <section className="mt-4 flex flex-col gap-2">
         <button
           id="rematch-btn"
@@ -245,14 +323,25 @@ export function ResultsView({ room, role }: ResultsViewProps) {
           </p>
         )}
 
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
-        >
-          <Home className="h-4 w-4 text-slate-500" />
-          Torna alla Home
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/storico')}
+            className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
+          >
+            <History className="h-4 w-4 text-emerald-600" />
+            Storico
+          </button>
+
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98]"
+          >
+            <Home className="h-4 w-4 text-slate-500" />
+            Home
+          </button>
+        </div>
       </section>
 
       {/* REVISIONE ERRORI PERSONALE */}

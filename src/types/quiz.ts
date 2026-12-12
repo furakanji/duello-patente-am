@@ -26,6 +26,7 @@ export interface ModeConfig {
 
 export interface PlayerState {
   uid: string
+  email: string
   nickname: string
   joinedAt: number
   finished: boolean
@@ -66,4 +67,45 @@ export interface ErrorReviewItem {
   index: number
   question: QuizQuestion
   userAnswer: boolean | null
+}
+
+export type AttemptType = 'duel' | 'solo'
+
+export interface PlayerProfile {
+  email: string
+  nickname: string
+  createdAt: number
+  lastActiveAt: number
+  totalTests: number
+  passedTests: number
+  failedTests: number
+  duelTests: number
+  duelWins: number
+  duelLosses: number
+  duelDraws: number
+  soloTests: number
+  soloPassed: number
+  /** ID univoci delle domande ministeriali (1..1582) già sottoposte a questo profilo */
+  seenQuestionIds: number[]
+}
+
+export interface TestAttempt {
+  id: string
+  email: string
+  nickname: string
+  type: AttemptType
+  mode: GameMode
+  roomId: string | null
+  roundNumber: number | null
+  opponentNickname: string | null
+  opponentEmail: string | null
+  duelOutcome: DuelOutcome | null
+  totalQuestions: number
+  correctCount: number
+  errorCount: number
+  maxErrorsAllowed: number
+  passed: boolean
+  elapsedSeconds: number
+  questionIds: number[]
+  completedAt: number
 }
